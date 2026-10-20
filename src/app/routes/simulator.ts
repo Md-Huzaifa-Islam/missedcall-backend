@@ -37,6 +37,10 @@ async function businessOrThrow(id: string) {
   return b;
 }
 
+// Writes (calls, texts) are limited per IP; reads are polled by the UI, so they get more room.
+const writeLimit = rateLimit('simulator', () => config().SIMULATOR_RATE_LIMIT_PER_MINUTE);
+const readLimit = rateLimit('simulator-read', () => config().SIMULATOR_RATE_LIMIT_PER_MINUTE * 10);
+
 /**
  * The Phone Simulator (spec §4.6): anyone can play a caller in mock mode. It drives exactly the
  * same functions as the Twilio webhooks; only the transport is fake.
@@ -47,11 +51,7 @@ export const simulatorRoutes = new Hono()
       throw new HttpError(404, 'NOT_FOUND', 'The simulator is disabled');
     await next();
   })
-  .use(
-    '*',
-    rateLimit('simulator', () => config().SIMULATOR_RATE_LIMIT_PER_MINUTE),
-  )
-  .get('/businesses', async (c) => {
+  .get('/businesses', readLimit, async (c) => {
     const rows = await db()
       .select({
         id: businesses.id,
@@ -64,7 +64,7 @@ export const simulatorRoutes = new Hono()
       .orderBy(asc(businesses.createdAt));
     return c.json({ businesses: rows });
   })
-  .post('/call', async (c) => {
+  .post('/call', writeLimit, async (c) => {
     const input = await body(c, z.object({ businessId: z.string().uuid(), phone: phoneSchema }));
     const b = await businessOrThrow(input.businessId);
     const result = await handleMissedCall({
@@ -75,7 +75,7 @@ export const simulatorRoutes = new Hono()
     });
     return c.json({ result }, 202);
   })
-  .post('/sms', async (c) => {
+  .post('/sms', writeLimit, async (c) => {
     const input = await body(
       c,
       z.object({
@@ -101,7 +101,7 @@ export const simulatorRoutes = new Hono()
     });
     return c.json({ result }, 202);
   })
-  .get('/thread', async (c) => {
+  .get('/thread', readLimit, async (c) => {
     const q = query(c, z.object({ businessId: z.string().uuid(), phone: phoneSchema }));
     const b = await businessOrThrow(q.businessId);
     const thread = await db()

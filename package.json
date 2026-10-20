@@ -21,7 +21,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "seed": "docker compose exec -e LOG_LEVEL=warn api node dist/seed/seed.js",
-    "seed:local": "LOG_LEVEL=warn tsx --env-file-if-exists=.env src/seed/seed.ts"
+    "seed:local": "LOG_LEVEL=warn tsx --env-file-if-exists=.env src/seed/seed.ts",
+    "smoke": "tsx src/scripts/smoke.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
