@@ -319,4 +319,15 @@ describe('mock agent understanding (regressions found while seeding)', () => {
       'Yes, free parking is behind the building.',
     );
   });
+
+  it('re-asks for the name when the reply is not one', async () => {
+    const caller = newCaller();
+    await caller.missCall();
+    await caller.reply('Can I book a haircut tomorrow after 2?');
+    await caller.reply('1');
+    expect(await caller.reply('x7 99')).toBe(
+      "Sorry, I didn't catch that. What name should I put the booking under?",
+    );
+    expect(await caller.reply('Dana Wells')).toMatch(/, correct\?$/);
+  });
 });

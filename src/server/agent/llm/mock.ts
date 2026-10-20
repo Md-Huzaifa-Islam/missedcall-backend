@@ -273,6 +273,10 @@ export class MockLlmProvider implements LlmProvider {
           call('create_booking', { ...mem.chosen, customerName: name }),
         ]);
       }
+      // Not a name, and not a new question either: ask again rather than change the subject.
+      if (!text.includes('?') && text.split(/\s+/).length <= 5) {
+        return result("Sorry, I didn't catch that. What name should I put the booking under?", mem);
+      }
     }
     if (
       mem.flow === 'book' &&
