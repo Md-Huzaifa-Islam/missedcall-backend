@@ -42,4 +42,10 @@
 - Result (deterministic): 121 missed calls → 91 conversations → 53 AI bookings ($5,320) across Glow Studio Salon and BrightSmile Dental.
 - Found & fixed while seeding: service forgotten when the date came later, "yes, tomorrow" after a price answer, "Kids Haircut" vs "Haircut", looser FAQ wording (regression tests added).
 - Live check (`pnpm smoke` against Docker): greeting 86 ms after "Call & miss"; agent replies 57–157 ms (mock LLM, through Redis + worker).
-- Next: frontend repo.
+- Next: frontend repo (done, see `missedcall-frontend/PROGRESS.md`).
+
+## Phase 10 — Docs & verification (2026-10-21)
+
+- Done: README (mermaid sequence, Guardrails table, real Twilio + ngrok and Google Calendar steps, API map), `docs/architecture.md`, `docs/portfolio.md` (owner TODOs only for keys, demo, recordings, CI token, visibility). Fixes from the frontend's visual review: completed bookings stay on the calendar feed, brand-coloured email buttons.
+- Clean-room run from fresh GitHub clones: compose up healthy, seed 121 calls → 91 conversations → 53 AI bookings ($5,050), `pnpm smoke` booked through Redis + worker (greeting 86 ms, replies 59–155 ms), frontend Playwright suite against the fresh stack.
+- Verified: 100 tests, CI green.

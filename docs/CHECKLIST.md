@@ -70,6 +70,17 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done & verified · `[!]` blo
 
 ### Phase 10 — Docs & verification
 
-- [ ] README (mermaid sequence, guardrails, real Twilio + ngrok steps, Google Calendar setup)
-- [ ] `docs/architecture.md`, `docs/portfolio.md` (owner TODOs only for keys/demo/recordings)
-- [ ] Clean-room run from a fresh clone; CI green
+- [x] README (mermaid sequence, guardrails, real Twilio + ngrok steps, Google Calendar setup)
+- [x] `docs/architecture.md`, `docs/portfolio.md` (owner TODOs only for keys/demo/recordings)
+- [x] Clean-room run from fresh clones; CI green
+
+### Spec §13 acceptance
+
+- [x] Full demo through `/simulator` with zero API keys (clean-room + Playwright)
+- [x] All 10 agent scenario tests pass
+- [x] Double booking impossible (exclusion constraint + 10-way concurrency test)
+- [x] Agent never states prices/policies not in business data (output guardrail + tests)
+- [x] Human takeover pauses the AI, hand-back resumes it (API tests + Playwright)
+- [x] Daily summary email visible in `/dev/inbox` (API test + screenshot)
+- [x] Real Twilio setup documented step by step (README)
+- [x] CI green, README complete
