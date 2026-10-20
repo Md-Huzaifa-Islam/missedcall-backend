@@ -28,15 +28,13 @@ export class MockTelephonyProvider implements TelephonyProvider {
 
   async sendSms(input: SendSmsInput) {
     const sid = mockSid('SM');
-    await db()
-      .insert(devMessages)
-      .values({
-        fromNumber: input.from,
-        toNumber: input.to,
-        body: input.body,
-        direction: 'OUT',
-        providerSid: sid,
-      });
+    await db().insert(devMessages).values({
+      fromNumber: input.from,
+      toNumber: input.to,
+      body: input.body,
+      direction: 'OUT',
+      providerSid: sid,
+    });
     return { sid };
   }
 
