@@ -1,4 +1,4 @@
-import { DateTime, Interval } from 'luxon';
+import { DateTime } from 'luxon';
 
 /**
  * Pure availability engine. Everything is computed in the business timezone and returned
@@ -193,17 +193,8 @@ export function formatSlot(start: Date, timezone: string): string {
   return DateTime.fromJSDate(start, { zone: timezone }).toFormat('ccc d LLL, h:mm a');
 }
 
-export function formatRange(from: Date, to: Date, timezone: string): string {
-  const a = DateTime.fromJSDate(from, { zone: timezone });
-  const b = DateTime.fromJSDate(to, { zone: timezone }).minus({ milliseconds: 1 });
-  const interval = Interval.fromDateTimes(a, b);
-  if (a.hasSame(b, 'day')) {
-    const startOfDay = a.equals(a.startOf('day'));
-    return startOfDay
-      ? a.toFormat('ccc d LLL')
-      : `${a.toFormat('ccc d LLL')} after ${a.toFormat('h:mm a')}`;
-  }
-  return interval.isValid
-    ? `${a.toFormat('ccc d LLL')} – ${b.toFormat('ccc d LLL')}`
-    : a.toFormat('ccc d LLL');
+/** "Fri 14 Nov at 3:30 PM": used in confirmation questions. */
+export function formatSlotAt(start: Date, timezone: string): string {
+  const d = DateTime.fromJSDate(start, { zone: timezone });
+  return `${d.toFormat('ccc d LLL')} at ${d.toFormat('h:mm a')}`;
 }
