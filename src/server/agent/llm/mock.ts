@@ -20,6 +20,7 @@ import type {
  */
 
 type Memory = {
+  serviceId?: string;
   expecting?: 'service' | 'date' | 'date-confirm' | 'slot' | 'name';
   flow?: 'book' | 'reschedule';
   bookingId?: string;
@@ -66,13 +67,15 @@ function result(text: string, memory: Memory, toolCalls: ToolCall[] = []): LlmRe
 
 function matchService(text: string, ctx: AgentContext) {
   const words = new Set(contentWords(text.replace(/hair\s+cut/gi, 'haircut')));
-  let best: { s: AgentContext['services'][number]; score: number } | null = null;
+  let best: { s: AgentContext['services'][number]; score: number; hit: number } | null = null;
   for (const s of ctx.services) {
     const name = contentWords(s.name);
     if (!name.length) continue;
     const hit = name.filter((w) => words.has(w)).length;
     const score = hit / name.length;
-    if (hit > 0 && score >= 0.5 && (!best || score > best.score)) best = { s, score };
+    // Full matches win; among equals the more specific name ("Kids Haircut" over "Haircut").
+    const better = !best || score > best.score || (score === best.score && hit > best.hit);
+    if (hit > 0 && score >= 0.5 && better) best = { s, score, hit };
   }
   return best?.s ?? null;
 }
@@ -137,12 +140,15 @@ function pickSlot(text: string, ctx: AgentContext) {
 
 function faqAnswer(text: string, ctx: AgentContext): string | null {
   const words = new Set(contentWords(text));
-  let best: { answer: string; overlap: number } | null = null;
+  let best: { answer: string; ratio: number; overlap: number } | null = null;
   for (const f of ctx.faqs) {
     const q = [...new Set(contentWords(f.question))];
+    if (!q.length) continue;
     const overlap = q.filter((w) => words.has(w)).length;
-    if (overlap >= Math.min(2, q.length) && overlap > 0 && (!best || overlap > best.overlap))
-      best = { answer: f.answer, overlap };
+    const ratio = overlap / q.length;
+    const better = !best || ratio > best.ratio || (ratio === best.ratio && overlap > best.overlap);
+    // At least half of the FAQ question's content words must appear in the message.
+    if (overlap > 0 && ratio >= 0.5 && better) best = { answer: f.answer, ratio, overlap };
   }
   return best?.answer ?? null;
 }
@@ -268,6 +274,19 @@ export class MockLlmProvider implements LlmProvider {
         ]);
       }
     }
+    if (
+      mem.flow === 'book' &&
+      mem.expecting === 'date' &&
+      mem.serviceId &&
+      !parseWhen(text, ctx.business.timezone, ctx.now)
+    ) {
+      if (NO.test(t)) return result('No problem! Anything else I can help with?', {});
+      if (YES.test(t)) {
+        return result('', { ...mem, say: 'Great! What day and time work for you?' }, [
+          intent('BOOK'),
+        ]);
+      }
+    }
     const picked = pickSlot(text, ctx);
     if (
       picked &&
@@ -383,7 +402,8 @@ export class MockLlmProvider implements LlmProvider {
       service !== null ||
       (when !== null && (mem.expecting === 'date' || state.intent === 'BOOK'));
     if (bookingish || (mem.expecting === 'service' && service)) {
-      const svc = service ?? ctx.services.find((s) => s.id === state.serviceId) ?? null;
+      const svc =
+        service ?? ctx.services.find((s) => s.id === (mem.serviceId ?? state.serviceId)) ?? null;
       const whenText = when ? text : mem.pendingWhen;
       if (!svc) {
         return result(
@@ -398,7 +418,8 @@ export class MockLlmProvider implements LlmProvider {
           {
             flow: 'book',
             expecting: 'date',
-            say: `Sure! What day and time work for you for a ${svc.name}?`,
+            serviceId: svc.id,
+            say: `Sure, ${svc.name} it is! What day and time work for you?`,
           },
           [intent('BOOK'), ...nameCall],
         );
@@ -463,7 +484,7 @@ export class MockLlmProvider implements LlmProvider {
           if (s)
             return result(
               `A ${s.name} is ${s.price} and takes about ${s.durationMin} minutes. Would you like to book one?`,
-              next,
+              { flow: 'book', expecting: 'date', serviceId: s.id },
             );
         }
         if (ask?.kind === 'price-unknown') {

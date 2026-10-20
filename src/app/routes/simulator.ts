@@ -86,15 +86,13 @@ export const simulatorRoutes = new Hono()
     );
     const b = await businessOrThrow(input.businessId);
     const sid = mockSid('SM');
-    await db()
-      .insert(devMessages)
-      .values({
-        fromNumber: input.phone,
-        toNumber: b.phoneNumber,
-        body: input.body,
-        direction: 'IN',
-        providerSid: sid,
-      });
+    await db().insert(devMessages).values({
+      fromNumber: input.phone,
+      toNumber: b.phoneNumber,
+      body: input.body,
+      direction: 'IN',
+      providerSid: sid,
+    });
     const result = await handleInboundSms({
       to: b.phoneNumber,
       from: input.phone,

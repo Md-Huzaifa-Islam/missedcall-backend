@@ -18,6 +18,7 @@ import { maskPhone } from '../lib/phone.js';
 import { button, layout, link, list, p, table } from './emails.js';
 import { email } from './providers/email.js';
 import { formatPrice } from './agent/text.js';
+import { now as clockNow } from '../lib/clock.js';
 
 export interface Kpis {
   rangeDays: number;
@@ -31,7 +32,7 @@ export interface Kpis {
 }
 
 /** Dashboard KPIs for the last `days` days (spec §4.4). */
-export async function kpis(businessId: string, days: number, now = new Date()): Promise<Kpis> {
+export async function kpis(businessId: string, days: number, now = clockNow()): Promise<Kpis> {
   const since = new Date(now.getTime() - days * 86_400_000);
   const [callStats] = await db()
     .select({ n: count(), avg: sql<string | null>`avg(${calls.firstResponseMs})` })
@@ -72,7 +73,7 @@ export async function dailySeries(
   businessId: string,
   days: number,
   timezone: string,
-  now = new Date(),
+  now = clockNow(),
 ) {
   const since = DateTime.fromJSDate(now, { zone: timezone })
     .startOf('day')
@@ -229,7 +230,7 @@ export async function ownerEmail(businessId: string): Promise<string | null> {
  * hasn't had one yet. The unique (business, local date) row makes it exactly-once even with
  * several workers ticking.
  */
-export async function runSummaryTick(now = new Date()): Promise<number> {
+export async function runSummaryTick(now = clockNow()): Promise<number> {
   const hour = config().DAILY_SUMMARY_HOUR;
   const all = await db()
     .select({ id: businesses.id, timezone: businesses.timezone })
@@ -248,7 +249,7 @@ export async function sendDailySummary(businessId: string, localDate: string): P
   const to = await ownerEmail(businessId);
   const [row] = await db()
     .insert(dailySummaries)
-    .values({ businessId, localDate, payload, emailedTo: to })
+    .values({ businessId, localDate, payload, emailedTo: to, sentAt: clockNow() })
     .onConflictDoNothing({ target: [dailySummaries.businessId, dailySummaries.localDate] })
     .returning({ id: dailySummaries.id });
   if (!row) return false;

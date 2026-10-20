@@ -10,8 +10,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "dev": "tsx watch src/app/main.ts",
-    "dev:worker": "tsx watch src/worker/main.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/app/main.ts",
+    "dev:worker": "tsx watch --env-file-if-exists=.env src/worker/main.ts",
     "start": "node dist/app/main.js",
     "start:worker": "node dist/worker/main.js",
     "lint": "eslint src tests",
@@ -20,8 +20,8 @@
     "format": "prettier --write .",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
-    "seed": "docker compose exec api node dist/seed/seed.js",
-    "seed:local": "tsx src/seed/seed.ts"
+    "seed": "docker compose exec -e LOG_LEVEL=warn api node dist/seed/seed.js",
+    "seed:local": "LOG_LEVEL=warn tsx --env-file-if-exists=.env src/seed/seed.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

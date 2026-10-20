@@ -14,6 +14,7 @@ import { logger } from '../lib/logger.js';
 import { maskPhone } from '../lib/phone.js';
 import { enqueue } from './queue.js';
 import { telephony } from './providers/telephony.js';
+import { now as clockNow } from '../lib/clock.js';
 
 export const DEDUP_WINDOW_MS = 30 * 60_000;
 const OPT_OUT = new Set(['STOP', 'STOPALL', 'UNSUBSCRIBE', 'END', 'QUIT']);
@@ -42,7 +43,7 @@ async function businessByNumber(phoneNumber: string) {
 async function upsertCustomer(businessId: string, phone: string) {
   const [row] = await db()
     .insert(customers)
-    .values({ businessId, phone })
+    .values({ businessId, phone, createdAt: clockNow() })
     .onConflictDoUpdate({ target: [customers.businessId, customers.phone], set: { phone } })
     .returning();
   return row!;
@@ -84,7 +85,7 @@ export async function handleMissedCall(input: {
   status: string;
   now?: Date;
 }): Promise<MissedCallResult> {
-  const now = input.now ?? new Date();
+  const now = input.now ?? clockNow();
   if (!MISSED_STATUSES.has(input.status)) return { kind: 'ignored', reason: 'not-missed' };
   const business = await businessByNumber(input.businessNumber);
   if (!business) return { kind: 'ignored', reason: 'unknown-number' };
@@ -165,6 +166,7 @@ export async function sendMessage(
       body,
       providerSid: sid,
       deliveryStatus: 'sent',
+      createdAt: clockNow(),
     })
     .returning();
   await db()
@@ -249,7 +251,7 @@ export async function handleInboundSms(input: {
   sid: string;
   now?: Date;
 }) {
-  const now = input.now ?? new Date();
+  const now = input.now ?? clockNow();
   const business = await businessByNumber(input.to);
   if (!business) return { kind: 'ignored', reason: 'unknown-number' } satisfies InboundResult;
   const customer = await upsertCustomer(business.id, input.from);
@@ -336,6 +338,7 @@ export async function handleInboundSms(input: {
     await db()
       .insert(notifications)
       .values({
+        createdAt: now,
         businessId: business.id,
         kind: 'conversation.reply',
         title: 'Customer replied',

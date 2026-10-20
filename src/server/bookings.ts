@@ -23,6 +23,7 @@ import {
 } from './availability/engine.js';
 import { calendarFor } from './providers/calendar.js';
 import { cancelJob, enqueue } from './queue.js';
+import { now as clockNow } from '../lib/clock.js';
 
 export class BookingError extends Error {
   constructor(
@@ -117,7 +118,7 @@ export async function availabilityBase(
       ...busyRows.map((b) => ({ staffId: b.staffId, start: b.start, end: b.end })),
       ...external.flatMap((e) => ids.map((staffId) => ({ staffId, start: e.start, end: e.end }))),
     ],
-    now: opts.now ?? new Date(),
+    now: opts.now ?? clockNow(),
     serviceName: service.name,
     priceCents: service.priceCents,
   };
@@ -215,6 +216,7 @@ async function afterChange(
     .insert(notifications)
     .values({
       businessId,
+      createdAt: clockNow(),
       kind: `booking.${event}`,
       title,
       body: describeBooking(summary),
@@ -237,7 +239,7 @@ export const reminderJobId = (bookingId: string, startsAt: Date) =>
   `reminder-${bookingId}-${startsAt.getTime()}`;
 
 /** Reminder SMS 24 h before; the job id carries the start time, so a reschedule makes a new one. */
-export async function scheduleReminder(bookingId: string, startsAt: Date, now = new Date()) {
+export async function scheduleReminder(bookingId: string, startsAt: Date, now = clockNow()) {
   const delayMs = startsAt.getTime() - 24 * 3600_000 - now.getTime();
   if (delayMs <= 0) return;
   await enqueue(
@@ -294,6 +296,7 @@ export async function createBooking(params: {
         customerName: params.customerName,
         notes: params.notes,
         priceCents: base.priceCents,
+        createdAt: clockNow(),
       })
       .returning({ id: bookings.id });
     id = row!.id;
@@ -383,14 +386,14 @@ export async function cancelBooking(params: {
   if (booking.status !== 'CONFIRMED') throw new BookingError('NOT_ACTIVE', 'Booking is not active');
   await db()
     .update(bookings)
-    .set({ status: 'CANCELLED', cancelledAt: new Date() })
+    .set({ status: 'CANCELLED', cancelledAt: clockNow() })
     .where(and(eq(bookings.id, booking.id), eq(bookings.status, 'CONFIRMED')));
   await cancelJob('reminder', reminderJobId(booking.id, booking.startsAt));
   await afterChange(booking.id, params.businessId, 'cancelled', params.by ?? 'staff');
   return summarize(db(), booking.id);
 }
 
-export async function upcomingBookingsFor(customerId: string, timezone: string, now = new Date()) {
+export async function upcomingBookingsFor(customerId: string, timezone: string, now = clockNow()) {
   const rows = await db()
     .select({
       id: bookings.id,

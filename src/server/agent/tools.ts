@@ -18,6 +18,7 @@ import type { AgentContext } from './llm/types.js';
 import type { AgentState, PendingConfirmation, SlotOption } from './state.js';
 import { formatPrice } from './text.js';
 import { isToolName, TOOL_ARGS, type ToolArgs, type ToolName } from './tool-schemas.js';
+import { now as clockNow } from '../../lib/clock.js';
 
 /** What a tool may touch. The model only ever supplies validated arguments. */
 export interface ToolEnv {
@@ -386,11 +387,13 @@ const handlers: { [N in ToolName]: (args: ToolArgs<N>, env: ToolEnv) => Promise<
         conversationId: env.conversationId,
         reason: args.reason,
         preferredTime: args.preferredTime,
+        createdAt: env.now,
       })
       .returning({ id: callbacks.id });
     await db()
       .insert(notifications)
       .values({
+        createdAt: env.now,
         businessId: env.businessId,
         kind: 'callback.requested',
         title: 'Callback requested',
@@ -487,6 +490,7 @@ export async function escalate(conversationId: string, businessId: string, reaso
   await db()
     .insert(notifications)
     .values({
+      createdAt: clockNow(),
       businessId,
       kind: 'conversation.needs_human',
       title: 'Conversation needs you',

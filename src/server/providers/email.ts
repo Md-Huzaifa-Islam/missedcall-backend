@@ -1,6 +1,7 @@
 import { config } from '../../config.js';
 import { db } from '../../db/client.js';
 import { devEmails } from '../../db/schema.js';
+import { now } from '../../lib/clock.js';
 
 export interface EmailMessage {
   to: string;
@@ -29,6 +30,7 @@ export class MockEmailProvider implements EmailProvider {
         html: message.html,
         text: message.text,
         tag: message.tag,
+        createdAt: now(),
       })
       .returning({ id: devEmails.id });
     return { id: row!.id };

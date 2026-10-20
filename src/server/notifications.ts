@@ -11,6 +11,7 @@ import { sendMessage } from './conversations.js';
 import { button, layout, p, table } from './emails.js';
 import { ownerEmail } from './reports.js';
 import { formatPrice } from './agent/text.js';
+import { now as clockNow } from '../lib/clock.js';
 
 async function bookingDetails(bookingId: string) {
   const [row] = await db()
@@ -114,7 +115,7 @@ export async function sendReminder(bookingId: string, startsAt: string) {
   if (sent)
     await db()
       .update(bookings)
-      .set({ reminderSentAt: new Date() })
+      .set({ reminderSentAt: clockNow() })
       .where(eq(bookings.id, bookingId));
 }
 

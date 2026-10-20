@@ -4,6 +4,7 @@ import { config } from '../../config.js';
 import { db } from '../../db/client.js';
 import { devMessages } from '../../db/schema.js';
 import { mockSid } from '../../lib/ids.js';
+import { now } from '../../lib/clock.js';
 
 export interface SendSmsInput {
   from: string;
@@ -34,6 +35,7 @@ export class MockTelephonyProvider implements TelephonyProvider {
       body: input.body,
       direction: 'OUT',
       providerSid: sid,
+      createdAt: now(),
     });
     return { sid };
   }

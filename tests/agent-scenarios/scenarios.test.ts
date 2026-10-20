@@ -3,7 +3,7 @@ import { DateTime } from 'luxon';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { closeDb, db } from '../../src/db/client.js';
-import { bookings, conversations } from '../../src/db/schema.js';
+import { bookings, conversations, services } from '../../src/db/schema.js';
 import { closeRedis } from '../../src/lib/redis.js';
 import { moneyAmounts } from '../../src/server/agent/text.js';
 import { createBooking } from '../../src/server/bookings.js';
@@ -260,5 +260,63 @@ describe('agent scenarios (mock LLM)', () => {
     expect(conv.agentTurns).toBe(12);
     const rows = await db().select().from(conversations).where(eq(conversations.id, conv.id));
     expect(rows[0]!.needsHumanReason).toContain('12-turn limit');
+  });
+});
+
+describe('agent follow-ups (mock LLM)', () => {
+  it('remembers the service when the date comes in a later message', async () => {
+    const caller = newCaller();
+    await caller.missCall();
+    expect(await caller.reply("I'd like to book a beard trim")).toBe(
+      'Sure, Beard Trim it is! What day and time work for you?',
+    );
+    const offer = await caller.reply('tomorrow afternoon');
+    expect(await caller.lastTools()).toEqual(['update_state', 'check_availability']);
+    expect(offer).toContain(
+      `Here's what I have for ${local(1, 0).toFormat('ccc d LLL')} (afternoon)`,
+    );
+  });
+});
+
+describe('mock agent understanding (regressions found while seeding)', () => {
+  it('a price answer leads straight into booking ("yes, tomorrow afternoon")', async () => {
+    const caller = newCaller();
+    await caller.missCall();
+    expect(await caller.reply('How much is a beard trim?')).toBe(
+      'A Beard Trim is $20 and takes about 30 minutes. Would you like to book one?',
+    );
+    const offer = await caller.reply('Yes, tomorrow afternoon please');
+    expect(offer).toContain(
+      `Here's what I have for ${local(1, 0).toFormat('ccc d LLL')} (afternoon)`,
+    );
+    expect((await caller.lastToolResult('check_availability')).service).toBe('Beard Trim');
+  });
+
+  it('"yes" without a date asks for one; "no thanks" ends politely', async () => {
+    const a = newCaller();
+    await a.missCall();
+    await a.reply('How much is a haircut?');
+    expect(await a.reply('yes')).toBe('Great! What day and time work for you?');
+    const b = newCaller();
+    await b.missCall();
+    await b.reply('How much is a haircut?');
+    expect(await b.reply('no thanks')).toBe('No problem! Anything else I can help with?');
+  });
+
+  it('prefers the more specific service name and matches FAQ wording loosely', async () => {
+    await db().insert(services).values({
+      businessId: fx.businessId,
+      name: 'Kids Haircut',
+      durationMin: 30,
+      priceCents: 2500,
+    });
+    const caller = newCaller();
+    await caller.missCall();
+    expect(await caller.reply('How much is a kids haircut for my son?')).toContain(
+      'A Kids Haircut is $25',
+    );
+    expect(await caller.reply('Is there parking near you?')).toBe(
+      'Yes, free parking is behind the building.',
+    );
   });
 });

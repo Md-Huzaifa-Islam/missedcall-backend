@@ -23,6 +23,7 @@ import { systemPrompt } from './prompt.js';
 import type { AgentState } from './state.js';
 import { TOOL_SPECS } from './tool-schemas.js';
 import { escalate, executeTool, type ToolEnv } from './tools.js';
+import { now as clockNow } from '../../lib/clock.js';
 
 export const HISTORY_LIMIT = 20;
 const MAX_TOOL_ROUNDS = 6;
@@ -102,7 +103,7 @@ export async function runAgent(
   opts: { now?: Date } = {},
 ): Promise<AgentRunResult> {
   return withConversationLock(conversationId, () =>
-    runLocked(conversationId, opts.now ?? new Date()),
+    runLocked(conversationId, opts.now ?? clockNow()),
   );
 }
 
@@ -151,6 +152,7 @@ async function runLocked(conversationId: string, now: Date): Promise<AgentRunRes
         messageId: lastIn.id,
         model: provider.name,
         intent: state.intent ?? null,
+        createdAt: clockNow(),
         ...values,
       });
 
