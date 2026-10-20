@@ -1,0 +1,57 @@
+{
+  "name": "missedcall-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MissedCall AI API and worker: missed-call SMS recovery, tool-calling booking agent, availability engine, reminders and daily summaries.",
+  "type": "module",
+  "packageManager": "pnpm@12.11.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch src/app/main.ts",
+    "dev:worker": "tsx watch src/worker/main.ts",
+    "start": "node dist/app/main.js",
+    "start:worker": "node dist/worker/main.js",
+    "lint": "eslint src tests",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "seed": "docker compose exec api node dist/seed/seed.js",
+    "seed:local": "tsx src/seed/seed.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.135.0",
+    "@hono/node-server": "^1.19.17",
+    "bcryptjs": "^3.0.3",
+    "bullmq": "^5.81.5",
+    "chrono-node": "^2.10.3",
+    "drizzle-orm": "~0.45.4",
+    "hono": "^4.13.13",
+    "ioredis": "^5.11.1",
+    "jose": "^6.2.12",
+    "luxon": "^3.7.2",
+    "pg": "^8.23.1",
+    "pino": "^9.14.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^24.19.2",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "~0.31.11",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^16.5.0",
+    "pino-pretty": "^13.2.0",
+    "prettier": "^3.9.10",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.71.2",
+    "vitest": "^3.2.7"
+  }
+}

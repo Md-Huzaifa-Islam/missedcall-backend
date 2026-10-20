@@ -1,0 +1,78 @@
+name: missedcall-backend
+
+x-app-env: &app-env
+  NODE_ENV: ${NODE_ENV:-production}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-missedcall}:${POSTGRES_PASSWORD:-missedcall}@postgres:5432/${POSTGRES_DB:-missedcall}
+  REDIS_URL: redis://redis:6379
+  JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-secret-change-me-0123456789}
+  APP_URL: ${APP_URL:-http://localhost:3040}
+  PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4040}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3040}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-missedcall}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-missedcall}
+      POSTGRES_DB: ${POSTGRES_DB:-missedcall}
+    ports: ['${POSTGRES_PORT:-5440}:5432']
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports: ['${REDIS_PORT:-6390}:6379']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    image: missedcall-api:local
+    restart: unless-stopped
+    env_file: [{ path: .env, required: false }]
+    environment: *app-env
+    ports: ['${API_PORT:-4040}:4040']
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks:
+      default:
+        aliases: [api]
+
+  worker:
+    image: missedcall-api:local
+    restart: unless-stopped
+    command: ['node', 'dist/worker/main.js']
+    env_file: [{ path: .env, required: false }]
+    environment:
+      <<: *app-env
+      RUN_MIGRATIONS: 'false'
+      SERVICE_NAME: missedcall-worker
+    healthcheck:
+      test: ['CMD', 'node', 'dist/worker/health.js']
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  default:
+    name: missedcall-net
