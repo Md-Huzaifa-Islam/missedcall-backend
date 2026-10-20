@@ -1,11 +1,26 @@
 import { logger } from '../lib/logger.js';
+import { runAgent } from './agent/agent.js';
+import { sendFollowUp, sendGreeting } from './conversations.js';
+import { notifyBooking, notifyHandoff, sendReminder, syncCalendar } from './notifications.js';
 import type { JobName, JobPayloads } from './queue.js';
+import { runSummaryTick } from './reports.js';
 
 type Handlers = { [N in JobName]: (data: JobPayloads[N]) => Promise<void> };
 
-// Handlers are registered as features land; unknown jobs fail loudly.
-const handlers: Partial<Handlers> = {
-  'summary-tick': async () => undefined,
+const handlers: Handlers = {
+  greeting: async ({ callId }) => sendGreeting(callId),
+  'agent-reply': async ({ conversationId }) => {
+    await runAgent(conversationId);
+  },
+  'follow-up': async ({ conversationId, afterMessageId }) =>
+    sendFollowUp(conversationId, afterMessageId),
+  reminder: async ({ bookingId, startsAt }) => sendReminder(bookingId, startsAt),
+  'notify-booking': async ({ bookingId, event, by }) => notifyBooking(bookingId, event, by),
+  'notify-handoff': async ({ conversationId, reason }) => notifyHandoff(conversationId, reason),
+  'calendar-sync': async ({ bookingId, event }) => syncCalendar(bookingId, event),
+  'summary-tick': async () => {
+    await runSummaryTick();
+  },
 };
 
 export async function runJob<N extends JobName>(name: N, data: JobPayloads[N]): Promise<void> {

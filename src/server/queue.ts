@@ -15,8 +15,13 @@ export interface JobPayloads {
   'agent-reply': { conversationId: string; messageId: string };
   'follow-up': { conversationId: string; afterMessageId: string };
   reminder: { bookingId: string; startsAt: string };
-  'notify-booking': { bookingId: string; event: 'created' | 'rescheduled' | 'cancelled' };
+  'notify-booking': {
+    bookingId: string;
+    event: 'created' | 'rescheduled' | 'cancelled';
+    by: 'agent' | 'staff';
+  };
   'calendar-sync': { bookingId: string; event: 'created' | 'rescheduled' | 'cancelled' };
+  'notify-handoff': { conversationId: string; reason: string };
   'summary-tick': Record<string, never>;
 }
 export type JobName = keyof JobPayloads;
@@ -28,6 +33,7 @@ export const JOB_QUEUE: Record<JobName, QueueName> = {
   reminder: 'scheduled',
   'notify-booking': 'scheduled',
   'calendar-sync': 'scheduled',
+  'notify-handoff': 'scheduled',
   'summary-tick': 'scheduled',
 };
 
