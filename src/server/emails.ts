@@ -19,7 +19,7 @@ ${bodyHtml}
 export const p = (text: string) =>
   `<p style="font-size:15px;line-height:1.5;margin:0 0 12px">${esc(text)}</p>`;
 export const button = (href: string, label: string) =>
-  `<p style="margin:18px 0"><a href="${esc(href)}" style="background:#2563eb;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-size:14px">${esc(label)}</a></p>`;
+  `<p style="margin:18px 0"><a href="${esc(href)}" style="background:#0f8a7e;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-size:14px">${esc(label)}</a></p>`;
 export const table = (rows: [string, string][]) =>
   `<table style="width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 16px">${rows
     .map(
@@ -30,5 +30,5 @@ export const table = (rows: [string, string][]) =>
 export const list = (items: string[]) =>
   `<ul style="font-size:14px;line-height:1.6;padding-left:18px;margin:0 0 12px">${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
 export const link = (href: string, label: string) =>
-  `<a href="${esc(href)}" style="color:#2563eb">${esc(label)}</a>`;
+  `<a href="${esc(href)}" style="color:#0f8a7e">${esc(label)}</a>`;
 export { esc };

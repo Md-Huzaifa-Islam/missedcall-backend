@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, lt } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -72,7 +72,10 @@ export const bookingRoutes = new Hono<AppEnv>()
           gte(bookings.startsAt, new Date(q.from)),
           lt(bookings.startsAt, new Date(q.to)),
           q.staffId ? eq(bookings.staffId, q.staffId) : undefined,
-          q.includeCancelled === 'true' ? undefined : eq(bookings.status, 'CONFIRMED'),
+          // Completed appointments stay on the calendar; cancelled ones only on request.
+          q.includeCancelled === 'true'
+            ? undefined
+            : inArray(bookings.status, ['CONFIRMED', 'COMPLETED']),
         ),
       )
       .orderBy(asc(bookings.startsAt));

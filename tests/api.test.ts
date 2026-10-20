@@ -475,4 +475,34 @@ describe('dashboard APIs', () => {
     );
     expect(await db().select().from(devEmails)).not.toHaveLength(0);
   });
+
+  it('the calendar feed keeps completed bookings and hides cancelled ones unless asked', async () => {
+    const start = DateTime.now()
+      .setZone(TZ)
+      .plus({ days: 2 })
+      .set({ hour: 10, minute: 0, second: 0, millisecond: 0 });
+    const base = {
+      serviceId: fx.services.haircut,
+      staffId: fx.staff.mia,
+      customerName: 'Feed Test',
+    };
+    const a = await call('POST', '/api/bookings', {
+      token,
+      json: { ...base, startsAt: start.toISO(), customerPhone: '+15558880101' },
+    });
+    const b = await call('POST', '/api/bookings', {
+      token,
+      json: { ...base, startsAt: start.plus({ hours: 2 }).toISO(), customerPhone: '+15558880102' },
+    });
+    await call('POST', `/api/bookings/${a.body.booking.id}/complete`, { token });
+    await call('POST', `/api/bookings/${b.body.booking.id}/cancel`, { token });
+    const range = `from=${encodeURIComponent(start.startOf('day').toISO()!)}&to=${encodeURIComponent(start.plus({ days: 1 }).startOf('day').toISO()!)}`;
+    const feed = await call('GET', `/api/bookings?${range}`, { token });
+    expect(feed.body.bookings.map((x: { status: string }) => x.status)).toEqual(['COMPLETED']);
+    const all = await call('GET', `/api/bookings?${range}&includeCancelled=true`, { token });
+    expect(all.body.bookings.map((x: { status: string }) => x.status)).toEqual([
+      'COMPLETED',
+      'CANCELLED',
+    ]);
+  });
 });
