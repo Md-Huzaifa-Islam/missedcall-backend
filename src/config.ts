@@ -26,7 +26,7 @@ const schema = z.object({
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().default('gpt-4.1-mini'),
   ANTHROPIC_API_KEY: z.string().optional(),
-  ANTHROPIC_MODEL: z.string().default('claude-haiku-5-5'),
+  ANTHROPIC_MODEL: z.string().default('claude-opus-5-5'),
 
   CALENDAR_PROVIDER: z.enum(['internal', 'google']).default('internal'),
   GOOGLE_CLIENT_ID: z.string().optional(),
