@@ -6,10 +6,19 @@ import { secureHeaders } from 'hono/secure-headers';
 
 import { config } from '../config.js';
 import { logger } from '../lib/logger.js';
-import type { AppEnv } from './auth.js';
+import { requireAuth, type AppEnv } from './auth.js';
 import { HttpError } from './http.js';
 import { authRoutes } from './routes/auth.js';
+import { bookingRoutes } from './routes/bookings.js';
+import { businessRoutes } from './routes/business.js';
+import { catalogRoutes } from './routes/catalog.js';
+import { conversationRoutes } from './routes/conversations.js';
+import { devRoutes } from './routes/dev.js';
 import { healthRoutes } from './routes/health.js';
+import { insightRoutes } from './routes/insights.js';
+import { integrationRoutes } from './routes/integrations.js';
+import { simulatorRoutes } from './routes/simulator.js';
+import { webhookRoutes } from './routes/webhooks.js';
 
 export function createApp() {
   const app = new Hono<AppEnv>();
@@ -37,7 +46,11 @@ export function createApp() {
     );
   });
   app.use('*', secureHeaders());
-  app.use('/api/*', cors({ origin: origins, credentials: false, exposeHeaders: ['x-request-id'] }));
+  app.use('/api/*', async (c, next) => {
+    // Twilio posts server-to-server; CORS only matters for browsers.
+    if (c.req.path.startsWith('/api/webhooks/')) return next();
+    return cors({ origin: origins, credentials: false, exposeHeaders: ['x-request-id'] })(c, next);
+  });
 
   app.onError((err, c) => {
     if (err instanceof HttpError) {
@@ -53,6 +66,19 @@ export function createApp() {
 
   app.route('/api', healthRoutes);
   app.route('/api/auth', authRoutes);
+  app.route('/api/webhooks', webhookRoutes);
+  app.route('/api/simulator', simulatorRoutes);
+  app.route('/api/integrations', integrationRoutes);
+  app.route('/api/dev', devRoutes);
+  app.route('/api/conversations', conversationRoutes);
+  // Business-scoped CRUD lives at the spec's flat paths (/api/services, /api/bookings, …).
+  const owner = new Hono<AppEnv>()
+    .use('*', requireAuth)
+    .route('/', businessRoutes)
+    .route('/', catalogRoutes)
+    .route('/', bookingRoutes)
+    .route('/', insightRoutes);
+  app.route('/api', owner);
   return app;
 }
 

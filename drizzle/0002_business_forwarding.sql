@@ -1,0 +1,1 @@
+ALTER TABLE "businesses" ADD COLUMN "forward_to_number" text;

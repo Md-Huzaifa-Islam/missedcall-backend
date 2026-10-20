@@ -24,7 +24,7 @@ describe('health', () => {
   });
 
   it('returns a JSON 404 for unknown routes', async () => {
-    const res = await call('GET', '/api/nope');
+    const res = await call('GET', '/nope');
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NOT_FOUND');
   });

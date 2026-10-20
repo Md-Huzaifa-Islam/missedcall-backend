@@ -57,6 +57,8 @@ export const businesses = pgTable('businesses', {
   about: text('about').notNull().default(''),
   ownerUserId: uuid('owner_user_id').references(() => users.id),
   notifyEmail: text('notify_email'),
+  /** Real-Twilio mode: incoming calls ring this phone first; unanswered calls become missed calls. */
+  forwardToNumber: text('forward_to_number'),
   onboardedAt: timestamp('onboarded_at', { withTimezone: true }),
   createdAt: createdAt(),
 });
