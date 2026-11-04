@@ -1,0 +1,22 @@
+# Production override (VPS):
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
+# Nothing is published on the host (Docker bypasses ufw). Postgres, Redis and the API are
+# reachable only on missedcall-net, where the web container proxies /api/backend/* to `api:4040`.
+# The real secrets must come from `.env`: compose refuses to start instead of falling back
+# to the dev defaults in docker-compose.yml.
+x-required-secrets: &required-secrets
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-missedcall}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-missedcall}
+
+services:
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  redis:
+    ports: !reset []
+  api:
+    ports: !reset []
+    environment: *required-secrets
+  worker:
+    environment: *required-secrets
