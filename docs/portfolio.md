@@ -7,6 +7,12 @@ accounts, keys or recordings.
 
 MissedCall AI: AI Receptionist & SMS Booking Agent | Next.js, Twilio, OpenAI Tool Calling, Google Calendar
 
+## Live demo
+
+**https://missedcall.huzaifaswe.com** (password `Demo1234!` for every account): `owner@glowstudio.dev`, `owner@brightsmile.dev`.
+
+Runs on the owner's VPS with seeded demo data and mock providers (no real SMS, email, payments or LLM calls).
+
 ## Case study
 
 **Problem.** Clinics and salons miss calls during busy hours, and those callers book with a
@@ -47,7 +53,7 @@ Frontend repo `docs/screenshots/`: `simulator.png`, `dashboard.png`, `conversati
 
 | Item                                                               | Where it goes                                                                                         | Status       |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------ |
-| Live demo URL                                                      | here + both READMEs                                                                                   | TODO (owner) |
+| Live demo URL | here | Done (2026-11-06): https://missedcall.huzaifaswe.com |
 | Hero GIF: simulator conversation turning into a booking (spec §14) | `missedcall-frontend/docs/hero.gif`, top of both READMEs                                              | TODO (owner) |
 | Loom video URL                                                     | here + Upwork                                                                                         | TODO (owner) |
 | OpenAI and/or Anthropic API key                                    | backend `.env`: `LLM_PROVIDER` + key (mock until then); then `pnpm smoke` to measure real reply times | TODO (owner) |
