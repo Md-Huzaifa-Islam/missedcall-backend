@@ -170,7 +170,7 @@ function listSlots(slots: { label: string; staffName: string }[]) {
 
 /** The mock's SMS phrasings, reworded for a phone call (a real model follows the voice prompt). */
 const SPOKEN: [RegExp, string][] = [
-  [/\s*Reply with a number\./g, ' Which one would you like?'],
+  [/\s*Reply with a number\./g, '\nWhich one would you like?'],
   [
     / We'll text you a reminder the day before\. Reply here to reschedule or cancel\./g,
     " We'll text you a confirmation and a reminder the day before.",
