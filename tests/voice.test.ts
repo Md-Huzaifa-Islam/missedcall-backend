@@ -325,6 +325,11 @@ describe('voice simulator', () => {
     });
     expect(JSON.stringify(res.body)).not.toContain(SECRET);
     expect((await call('GET', '/api/voice/vapi/assistant')).status).toBe(401);
+    const integrations = await call('GET', '/api/integrations', { token });
+    expect(integrations.body.voice).toMatchObject({ provider: 'vapi', enabled: true });
+    expect(integrations.body.voice.assistant.server.url).toBe(
+      'https://api.example.test/api/voice/vapi/events',
+    );
   });
 });
 
