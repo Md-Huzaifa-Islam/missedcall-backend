@@ -8,6 +8,7 @@ import {
   agentSteps,
   bookings,
   businesses,
+  calls,
   conversations,
   customers,
   devMessages,
@@ -18,6 +19,7 @@ import { mockSid } from '../../lib/ids.js';
 import { normalizePhone } from '../../lib/phone.js';
 import { formatSlot } from '../../server/availability/engine.js';
 import { handleInboundSms, handleMissedCall } from '../../server/conversations.js';
+import { endVoiceCall, startVoiceCall, voiceTurn } from '../../server/voice.js';
 import { body, HttpError, notFound, query } from '../http.js';
 import { rateLimit } from '../rate-limit.js';
 
@@ -30,6 +32,15 @@ const phoneSchema = z.string().transform((v, ctx) => {
     });
   return p ?? '';
 });
+
+/** A simulator voice call that hasn't ended yet. */
+async function simCall(callId: string) {
+  if (!/^sim:VC[0-9a-f]{32}$/.test(callId)) throw notFound('Call');
+  const [call] = await db().select().from(calls).where(eq(calls.providerCallSid, callId));
+  if (!call?.conversationId) throw notFound('Call');
+  if (call.endedAt) throw new HttpError(409, 'CALL_ENDED', 'This call has ended');
+  return call;
+}
 
 async function businessOrThrow(id: string) {
   const [b] = await db().select().from(businesses).where(eq(businesses.id, id));
@@ -100,6 +111,44 @@ export const simulatorRoutes = new Hono()
       sid,
     });
     return c.json({ result }, 202);
+  })
+  /**
+   * Voice simulator: a browser "phone call" to the voice agent. The browser does speech
+   * recognition and synthesis; these routes are the same voice functions Vapi drives.
+   */
+  .post('/voice/start', writeLimit, async (c) => {
+    const input = await body(c, z.object({ businessId: z.string().uuid(), phone: phoneSchema }));
+    const b = await businessOrThrow(input.businessId);
+    const callSid = `sim:${mockSid('VC')}`;
+    const call = await startVoiceCall({
+      callSid,
+      businessId: b.id,
+      callerNumber: input.phone,
+    });
+    if (!call) throw notFound('Business');
+    return c.json(
+      { callId: callSid, conversationId: call.conversationId, reply: call.greeting },
+      201,
+    );
+  })
+  .post('/voice/:callId/say', writeLimit, async (c) => {
+    const input = await body(c, z.object({ text: z.string().trim().min(1).max(1000) }));
+    const call = await simCall(c.req.param('callId'));
+    const result = await voiceTurn({
+      conversationId: call.conversationId!,
+      callSid: call.providerCallSid!,
+      turnKey: mockSid('SM'),
+      text: input.text,
+    });
+    return c.json(result);
+  })
+  .post('/voice/:callId/hangup', writeLimit, async (c) => {
+    const call = await simCall(c.req.param('callId'));
+    const result = await endVoiceCall({
+      callSid: call.providerCallSid!,
+      endedReason: 'customer-ended-call',
+    });
+    return c.json({ result });
   })
   .get('/thread', readLimit, async (c) => {
     const q = query(c, z.object({ businessId: z.string().uuid(), phone: phoneSchema }));

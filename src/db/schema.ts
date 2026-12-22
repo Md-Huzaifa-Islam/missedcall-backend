@@ -29,6 +29,9 @@ export const conversationStatus = pgEnum('conversation_status', [
   'CLOSED',
 ]);
 export const conversationMode = pgEnum('conversation_mode', ['AI', 'HUMAN']);
+/** SMS: texting after a missed call. VOICE: a phone call answered by the voice agent (Vapi). */
+export const conversationChannel = pgEnum('conversation_channel', ['SMS', 'VOICE']);
+export const callKind = pgEnum('call_kind', ['MISSED', 'VOICE_AGENT']);
 export const messageDirection = pgEnum('message_direction', ['IN', 'OUT']);
 export const messageSender = pgEnum('message_sender', ['CUSTOMER', 'AI', 'HUMAN', 'SYSTEM']);
 export const bookingStatus = pgEnum('booking_status', ['CONFIRMED', 'CANCELLED', 'COMPLETED']);
@@ -176,6 +179,7 @@ export const conversations = pgTable(
       .references(() => customers.id, { onDelete: 'cascade' }),
     status: conversationStatus('status').notNull().default('ACTIVE'),
     mode: conversationMode('mode').notNull().default('AI'),
+    channel: conversationChannel('channel').notNull().default('SMS'),
     state: jsonb('state')
       .$type<AgentState>()
       .notNull()
@@ -207,7 +211,14 @@ export const calls = pgTable(
       onDelete: 'set null',
     }),
     providerCallSid: text('provider_call_sid').unique(),
+    kind: callKind('kind').notNull().default('MISSED'),
     status: text('status').notNull(),
+    /** Voice-agent calls: filled from the provider's end-of-call report. */
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    endedReason: text('ended_reason'),
+    durationSec: integer('duration_sec'),
+    recordingUrl: text('recording_url'),
+    summary: text('summary'),
     /** Milliseconds from the missed call to the greeting SMS being handed to the provider. */
     firstResponseMs: integer('first_response_ms'),
     createdAt: createdAt(),

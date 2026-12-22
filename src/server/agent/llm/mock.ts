@@ -168,10 +168,31 @@ function listSlots(slots: { label: string; staffName: string }[]) {
   return slots.map((s, i) => `${i + 1}) ${s.label} with ${s.staffName}`).join('\n');
 }
 
+/** The mock's SMS phrasings, reworded for a phone call (a real model follows the voice prompt). */
+const SPOKEN: [RegExp, string][] = [
+  [/\s*Reply with a number\./g, ' Which one would you like?'],
+  [
+    / We'll text you a reminder the day before\. Reply here to reschedule or cancel\./g,
+    " We'll text you a confirmation and a reminder the day before.",
+  ],
+  [
+    / Reply anytime if you'd like to book again\./g,
+    " Call us anytime if you'd like to book again.",
+  ],
+  [/will text you here shortly/g, 'will call you back shortly'],
+  [/text you here/g, 'call you back'],
+];
+
 export class MockLlmProvider implements LlmProvider {
   readonly name = 'mock' as const;
 
   async next(req: LlmRequest): Promise<LlmResult> {
+    const res = await this.answer(req);
+    if (req.context.channel !== 'VOICE' || !res.text) return res;
+    return { ...res, text: SPOKEN.reduce((t, [re, to]) => t.replace(re, to), res.text) };
+  }
+
+  private async answer(req: LlmRequest): Promise<LlmResult> {
     const ctx = req.context;
     const memory: Memory = { ...((ctx.state.mock as Memory | undefined) ?? {}) };
     let lastUser = -1;

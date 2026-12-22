@@ -18,6 +18,7 @@ import { healthRoutes } from './routes/health.js';
 import { insightRoutes } from './routes/insights.js';
 import { integrationRoutes } from './routes/integrations.js';
 import { simulatorRoutes } from './routes/simulator.js';
+import { voiceRoutes } from './routes/voice.js';
 import { webhookRoutes } from './routes/webhooks.js';
 
 export function createApp() {
@@ -48,7 +49,8 @@ export function createApp() {
   app.use('*', secureHeaders());
   app.use('/api/*', async (c, next) => {
     // Twilio posts server-to-server; CORS only matters for browsers.
-    if (c.req.path.startsWith('/api/webhooks/')) return next();
+    if (c.req.path.startsWith('/api/webhooks/') || c.req.path.startsWith('/api/voice/vapi/'))
+      return next();
     return cors({ origin: origins, credentials: false, exposeHeaders: ['x-request-id'] })(c, next);
   });
 
@@ -68,6 +70,7 @@ export function createApp() {
   app.route('/api/auth', authRoutes);
   app.route('/api/webhooks', webhookRoutes);
   app.route('/api/simulator', simulatorRoutes);
+  app.route('/api/voice', voiceRoutes);
   app.route('/api/integrations', integrationRoutes);
   app.route('/api/dev', devRoutes);
   app.route('/api/conversations', conversationRoutes);

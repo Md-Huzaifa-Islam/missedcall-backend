@@ -15,8 +15,8 @@ import {
 } from '../../db/schema.js';
 import { logger } from '../../lib/logger.js';
 import { upcomingBookingsFor } from '../bookings.js';
-import { sendMessage, withConversationLock } from '../conversations.js';
-import { checkReply, MAX_AGENT_TURNS, safeFallback, tidy } from './guardrails.js';
+import { deliver, withConversationLock } from '../conversations.js';
+import { checkReply, MAX_AGENT_TURNS, safeFallback, tidy, tidySpoken } from './guardrails.js';
 import { llm } from './llm/index.js';
 import type { AgentContext, ChatItem } from './llm/types.js';
 import { systemPrompt } from './prompt.js';
@@ -26,6 +26,25 @@ import { escalate, executeTool, type ToolEnv } from './tools.js';
 import { now as clockNow } from '../../lib/clock.js';
 
 export const HISTORY_LIMIT = 20;
+
+/** Fixed lines the agent falls back on, worded for the channel (a caller on the phone can't "reply"). */
+const LINES = {
+  SMS: {
+    turnLimit:
+      "I'll pass you to a member of our team so you get the right help. Someone will text you here shortly.",
+    error:
+      "Sorry, I'm having trouble right now. I've let the team know and someone will text you shortly.",
+    unclear: (name: string) =>
+      `Sorry, I didn't quite get that. Could you say it another way, or reply CALL to have ${name} phone you?`,
+  },
+  VOICE: {
+    turnLimit:
+      "I'll pass you to a member of our team so you get the right help. Someone will call you back shortly.",
+    error:
+      "Sorry, I'm having trouble right now. I've let the team know and someone will call you back shortly.",
+    unclear: () => "Sorry, I didn't catch that. Could you say it another way?",
+  },
+} as const;
 const MAX_TOOL_ROUNDS = 6;
 
 export type AgentRunResult =
@@ -33,7 +52,13 @@ export type AgentRunResult =
   | { kind: 'replied'; reply: string; steps: number }
   | { kind: 'escalated'; reply: string; reason: string };
 
-async function loadContext(businessId: string, customerId: string, state: AgentState, now: Date) {
+async function loadContext(
+  businessId: string,
+  customerId: string,
+  state: AgentState,
+  now: Date,
+  channel: 'SMS' | 'VOICE' = 'SMS',
+) {
   const [business] = await db().select().from(businesses).where(eq(businesses.id, businessId));
   const [customer] = await db().select().from(customers).where(eq(customers.id, customerId));
   if (!business || !customer)
@@ -90,13 +115,15 @@ async function loadContext(businessId: string, customerId: string, state: AgentS
     customer: { name: customer.name },
     upcomingBookings: await upcomingBookingsFor(customerId, business.timezone, now),
     state,
+    channel,
   };
   return { ctx, hours };
 }
 
 /**
  * Answers the newest customer message(s) of a conversation: a tool-calling loop over the
- * validated tools, then output guardrails, then one SMS. Serialised per conversation.
+ * validated tools, then output guardrails, then one reply in the conversation's channel (an SMS,
+ * or the line the voice agent speaks). Serialised per conversation.
  */
 export async function runAgent(
   conversationId: string,
@@ -142,7 +169,13 @@ async function runLocked(conversationId: string, now: Date): Promise<AgentRunRes
   if (answered.length) return { kind: 'skipped', reason: 'already-answered' };
 
   const state: AgentState = structuredClone(conv.state ?? {});
-  const { ctx, hours } = await loadContext(conv.businessId, conv.customerId, state, now);
+  const { ctx, hours } = await loadContext(
+    conv.businessId,
+    conv.customerId,
+    state,
+    now,
+    conv.channel,
+  );
   const provider = llm();
   const step = (values: Partial<typeof agentSteps.$inferInsert>) =>
     db()
@@ -166,9 +199,8 @@ async function runLocked(conversationId: string, now: Date): Promise<AgentRunRes
       model: 'guardrail',
     });
     await escalate(conversationId, conv.businessId, reason);
-    const reply =
-      "I'll pass you to a member of our team so you get the right help. Someone will text you here shortly.";
-    await sendMessage(conversationId, reply, 'AI');
+    const reply = LINES[conv.channel].turnLimit;
+    await deliver(conversationId, reply, 'AI');
     await db()
       .update(conversations)
       .set({ intent: 'HUMAN', state: { ...state, intent: 'HUMAN' } })
@@ -199,7 +231,7 @@ async function runLocked(conversationId: string, now: Date): Promise<AgentRunRes
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       const t0 = performance.now();
       const res = await provider.next({
-        system: systemPrompt(ctx, hours),
+        system: systemPrompt(ctx, hours, conv.channel),
         messages: [...transcript, ...turn],
         tools: TOOL_SPECS,
         context: ctx,
@@ -238,14 +270,12 @@ async function runLocked(conversationId: string, now: Date): Promise<AgentRunRes
       model: 'guardrail',
     });
     await escalate(conversationId, conv.businessId, reason);
-    reply =
-      "Sorry, I'm having trouble right now. I've let the team know and someone will text you shortly.";
-    await sendMessage(conversationId, reply, 'AI');
+    reply = LINES[conv.channel].error;
+    await deliver(conversationId, reply, 'AI');
     return { kind: 'escalated', reply, reason };
   }
 
-  if (!reply.trim())
-    reply = `Sorry, I didn't quite get that. Could you say it another way, or reply CALL to have ${ctx.business.name} phone you?`;
+  if (!reply.trim()) reply = LINES[conv.channel].unclear(ctx.business.name);
   const violations = checkReply(reply, ctx, toolTexts.join(' '));
   if (violations.length) {
     await step({
@@ -256,7 +286,7 @@ async function runLocked(conversationId: string, now: Date): Promise<AgentRunRes
     });
     reply = safeFallback(ctx.business.name);
   }
-  reply = tidy(reply);
+  reply = conv.channel === 'VOICE' ? tidySpoken(reply) : tidy(reply);
 
   // Staff may have taken over while the model was thinking: don't talk over them.
   const [fresh] = await db()
@@ -266,7 +296,7 @@ async function runLocked(conversationId: string, now: Date): Promise<AgentRunRes
   if (fresh?.mode !== 'AI' && env.statusChange !== 'NEEDS_HUMAN')
     return { kind: 'skipped', reason: 'taken-over' };
 
-  await sendMessage(conversationId, reply, 'AI');
+  await deliver(conversationId, reply, 'AI');
   await step({
     toolName: null,
     toolArgs: null,

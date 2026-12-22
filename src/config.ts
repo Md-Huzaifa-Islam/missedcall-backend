@@ -44,6 +44,15 @@ const schema = z.object({
   SIMULATOR_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().default(60),
   /** Enables /api/simulator/* and /api/dev/* (on by default in mock telephony mode). */
   SIMULATOR_ENABLED: bool.optional(),
+  /**
+   * Voice agent (Vapi). Set to turn on /api/voice/vapi/*: Vapi sends it as a Bearer token on
+   * custom-LLM requests (and on server events unless VAPI_HMAC_SECRET is set).
+   */
+  VAPI_SECRET: z.string().min(24, 'VAPI_SECRET must be at least 24 characters').optional(),
+  /** Optional: verify Vapi server events by HMAC signature instead of the Bearer token. */
+  VAPI_HMAC_SECRET: z.string().min(16).optional(),
+  /** Spoken greeting for voice calls; {business} is replaced with the business name. */
+  VOICE_GREETING: z.string().optional(),
 });
 
 export type Config = z.infer<typeof schema> & { simulatorEnabled: boolean };
