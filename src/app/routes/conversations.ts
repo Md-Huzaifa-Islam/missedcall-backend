@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -34,6 +34,31 @@ async function ownConversation(id: string, businessId: string) {
   return c;
 }
 
+/** The caller's open SMS conversation, or a new staff-led one, for texting after a voice call. */
+async function smsFollowUp(customerId: string, businessId: string) {
+  const [customer] = await db().select().from(customers).where(eq(customers.id, customerId));
+  if (!customer?.phone.startsWith('+'))
+    throw new HttpError(409, 'NO_PHONE', 'This caller used a web call and has no number to text');
+  const [open] = await db()
+    .select()
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.customerId, customerId),
+        eq(conversations.channel, 'SMS'),
+        ne(conversations.status, 'CLOSED'),
+      ),
+    )
+    .orderBy(desc(conversations.lastMessageAt))
+    .limit(1);
+  if (open) return open;
+  const [created] = await db()
+    .insert(conversations)
+    .values({ businessId, customerId, mode: 'HUMAN', status: 'ACTIVE' })
+    .returning();
+  return created!;
+}
+
 export const conversationRoutes = new Hono<AppEnv>()
   .use('*', requireAuth)
   .get('/', async (c) => {
@@ -65,6 +90,7 @@ export const conversationRoutes = new Hono<AppEnv>()
         id: conversations.id,
         status: conversations.status,
         mode: conversations.mode,
+        channel: conversations.channel,
         intent: conversations.intent,
         lastMessageAt: conversations.lastMessageAt,
         createdAt: conversations.createdAt,
@@ -165,9 +191,15 @@ export const conversationRoutes = new Hono<AppEnv>()
     const callRows = await db()
       .select({
         id: calls.id,
+        kind: calls.kind,
         status: calls.status,
         createdAt: calls.createdAt,
         firstResponseMs: calls.firstResponseMs,
+        endedAt: calls.endedAt,
+        endedReason: calls.endedReason,
+        durationSec: calls.durationSec,
+        recordingUrl: calls.recordingUrl,
+        summary: calls.summary,
       })
       .from(calls)
       .where(eq(calls.conversationId, conv.id))
@@ -197,8 +229,10 @@ export const conversationRoutes = new Hono<AppEnv>()
   })
   .post('/:id/reply', async (c) => {
     const businessId = businessIdOf(c.get('user'));
-    const conv = await ownConversation(c.req.param('id'), businessId);
+    let conv = await ownConversation(c.req.param('id'), businessId);
     const input = await body(c, z.object({ body: z.string().trim().min(1).max(1000) }));
+    // A call transcript can't be texted into: follow up in the caller's SMS conversation.
+    if (conv.channel === 'VOICE') conv = await smsFollowUp(conv.customerId, businessId);
     // Replying by hand implies a takeover, so the AI never talks over staff.
     if (conv.mode !== 'HUMAN') await takeOver(conv.id, businessId);
     const message = await sendMessage(conv.id, input.body, 'HUMAN');
@@ -212,7 +246,7 @@ export const conversationRoutes = new Hono<AppEnv>()
           inArray(conversations.status, ['NEEDS_HUMAN', 'CLOSED']),
         ),
       );
-    return c.json({ message }, 201);
+    return c.json({ message, conversationId: conv.id }, 201);
   })
   .post('/:id/close', async (c) => {
     const businessId = businessIdOf(c.get('user'));
