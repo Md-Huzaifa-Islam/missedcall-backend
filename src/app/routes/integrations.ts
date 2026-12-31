@@ -13,6 +13,7 @@ import {
 } from '../../server/providers/calendar.js';
 import { businessIdOf, requireAuth, requireOwner, type AppEnv } from '../auth.js';
 import { HttpError } from '../http.js';
+import { vapiAssistant } from './voice.js';
 
 const secret = () => new TextEncoder().encode(config().JWT_SECRET);
 
@@ -52,7 +53,11 @@ export const integrationRoutes = new Hono<AppEnv>()
       .from(calendarConnections)
       .where(eq(calendarConnections.businessId, businessId));
     const [b] = await db()
-      .select({ phoneNumber: businesses.phoneNumber, forwardToNumber: businesses.forwardToNumber })
+      .select({
+        name: businesses.name,
+        phoneNumber: businesses.phoneNumber,
+        forwardToNumber: businesses.forwardToNumber,
+      })
       .from(businesses)
       .where(eq(businesses.id, businessId));
     return c.json({
@@ -77,6 +82,13 @@ export const integrationRoutes = new Hono<AppEnv>()
               : 'mock-agent-v1',
       },
       email: { provider: cfg.EMAIL_PROVIDER },
+      // Vapi assistant to paste (URLs and business id only; the secret stays in Vapi's credential).
+      voice: {
+        provider: 'vapi',
+        enabled: Boolean(cfg.VAPI_SECRET),
+        signedEvents: Boolean(cfg.VAPI_HMAC_SECRET),
+        assistant: vapiAssistant({ id: businessId, name: b?.name ?? 'Business' }),
+      },
       calendar: {
         provider: cfg.CALENDAR_PROVIDER,
         googleAvailable: cfg.CALENDAR_PROVIDER === 'google',

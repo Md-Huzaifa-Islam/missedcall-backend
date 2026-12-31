@@ -34,3 +34,14 @@ One line per decision, with the reason.
 - The mock LLM is a deterministic state machine whose private memory lives in `state.mock`; real providers rely on the transcript instead.
 - Claude defaults to `claude-opus-5-5` (overridable with `ANTHROPIC_MODEL`) with `output_config.effort: "low"` for short SMS turns and `fallbacks: "default"`; OpenAI defaults to `gpt-4.1-mini` over HTTP.
 - Items that need the owner's accounts or keys (live demo, recordings, Twilio/LLM/Google/Resend keys, CI token) are tracked in `docs/portfolio.md`; everything else in the docs is measured.
+
+## Voice agent (2026-12-22, spec `11-missedcall-voice.md` in workspace-hub)
+
+- Vapi calls us as a **custom LLM** instead of running its own model with our tools: one prompt, one tool loop and the server-side guardrails for both channels. Vapi's chat history is ignored; our stored transcript is the history (Vapi's can hold half-spoken, interrupted lines).
+- A voice call is its own conversation (`channel = VOICE`). Texting never continues a call transcript: inbound SMS and missed-call reuse only SMS conversations, and a staff reply on a call goes to the caller's SMS conversation (web callers have no number: 409).
+- `deliver()` picks the channel: SMS conversations are texted, voice replies are stored as `deliveryStatus = 'spoken'` and returned to Vapi.
+- Idempotency: the call row is unique on `vapi:<call id>`; each caller turn is a message with `providerSid = <call>#<n>` (n = number of user turns Vapi sent), so a resent request returns the stored reply.
+- Auth: custom-LLM requests need `Authorization: Bearer VAPI_SECRET` (constant-time compare). Server events use the HMAC credential when `VAPI_HMAC_SECRET` is set (5-minute window), else the same token. The routes return 404 when `VAPI_SECRET` is unset.
+- The business comes from the assistant's model URL (`/b/:businessId`), then `metadata.businessId`, then the called number.
+- After the call: booked → confirmation SMS; silent hang-up → normal missed-call flow (new SMS conversation); otherwise an ACTIVE call is closed. Handoff stays NEEDS_HUMAN for staff.
+- Spoken style comes from the voice prompt for real models; `tidySpoken` removes list markers, links and line breaks for any model, and the mock rewords its SMS phrases on voice.

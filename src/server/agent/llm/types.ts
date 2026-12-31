@@ -55,6 +55,8 @@ export interface AgentContext {
     label: string;
   }[];
   state: AgentState;
+  /** SMS conversation or live phone call (replies are spoken). */
+  channel?: 'SMS' | 'VOICE';
 }
 
 export interface LlmRequest {

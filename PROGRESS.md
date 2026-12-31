@@ -49,3 +49,9 @@
 - Done: README (mermaid sequence, Guardrails table, real Twilio + ngrok and Google Calendar steps, API map), `docs/architecture.md`, `docs/portfolio.md` (owner TODOs only for keys, demo, recordings, CI token, visibility). Fixes from the frontend's visual review: completed bookings stay on the calendar feed, brand-coloured email buttons.
 - Clean-room run from fresh GitHub clones: compose up healthy, seed 121 calls → 91 conversations → 53 AI bookings ($5,050), `pnpm smoke` booked through Redis + worker (greeting 86 ms, replies 59–155 ms), frontend Playwright suite against the fresh stack.
 - Verified: 100 tests, CI green.
+
+## Phase 11 — Voice agent (2026-12-22, branch `feat/voice-agent`)
+
+- Done: migration `0003_voice` (conversation channel, call kind and end details), channel-aware agent (voice prompt, spoken fallbacks, `deliver`), `src/server/voice.ts` (start, turn, end), Vapi custom-LLM endpoint (JSON + SSE) and server events (Bearer/HMAC), owner assistant JSON, simulator voice routes, inbox fields (channel, call summary/recording), `docs/vapi-setup.md`.
+- Verified: 111 tests (11 new in `tests/voice.test.ts`: spoken booking with confirm step and SMS confirmation, resent turn, auth, business from URL, HMAC good/bad/stale, silent hang-up texted back, handoff, simulator, assistant JSON, inbox follow-up); lint and typecheck clean.
+- Owner: a real number needs a Vapi account and number (paid); the simulator's Voice call is free.

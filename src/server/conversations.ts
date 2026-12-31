@@ -57,6 +57,8 @@ async function recentOpenConversation(customerId: string, now: Date) {
     .where(
       and(
         eq(conversations.customerId, customerId),
+        // Voice calls keep their own conversation; texting never continues a call transcript.
+        eq(conversations.channel, 'SMS'),
         ne(conversations.status, 'CLOSED'),
         gt(conversations.lastMessageAt, new Date(now.getTime() - DEDUP_WINDOW_MS)),
       ),
@@ -166,6 +168,47 @@ export async function sendMessage(
       body,
       providerSid: sid,
       deliveryStatus: 'sent',
+      createdAt: clockNow(),
+    })
+    .returning();
+  await db()
+    .update(conversations)
+    .set({ lastMessageAt: message!.createdAt })
+    .where(eq(conversations.id, conversationId));
+  return message!;
+}
+
+/**
+ * Records a reply in the conversation's own channel: texted for SMS conversations, stored as
+ * the spoken line for voice calls (the voice provider speaks it; nothing is texted).
+ */
+export async function deliver(
+  conversationId: string,
+  body: string,
+  sender: 'AI' | 'HUMAN' | 'SYSTEM',
+) {
+  const [conv] = await db()
+    .select({ channel: conversations.channel })
+    .from(conversations)
+    .where(eq(conversations.id, conversationId));
+  if (conv?.channel !== 'VOICE') return sendMessage(conversationId, body, sender);
+  return recordSpoken(conversationId, body, sender);
+}
+
+/** Stores a line spoken by the voice agent (or the caller's greeting) without texting it. */
+export async function recordSpoken(
+  conversationId: string,
+  body: string,
+  sender: 'AI' | 'HUMAN' | 'SYSTEM',
+) {
+  const [message] = await db()
+    .insert(messages)
+    .values({
+      conversationId,
+      direction: 'OUT',
+      sender,
+      body,
+      deliveryStatus: 'spoken',
       createdAt: clockNow(),
     })
     .returning();
@@ -355,7 +398,7 @@ async function latestConversation(customerId: string) {
   const [c] = await db()
     .select()
     .from(conversations)
-    .where(eq(conversations.customerId, customerId))
+    .where(and(eq(conversations.customerId, customerId), eq(conversations.channel, 'SMS')))
     .orderBy(desc(conversations.lastMessageAt))
     .limit(1);
   return c ?? null;

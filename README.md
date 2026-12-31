@@ -3,7 +3,8 @@
 **An AI receptionist for local businesses.** When a clinic, salon or plumber misses a call,
 MissedCall AI texts the caller within seconds, holds a natural SMS conversation, answers questions
 from the business's own data, books appointments into the calendar, sends a reminder the day
-before and emails the owner a daily summary.
+before and emails the owner a daily summary. It can also **answer the phone itself**: a live
+voice agent (through Vapi) runs the same booking agent and guardrails on the call.
 
 > _I built an AI receptionist that recovers missed calls automatically, with a booking agent that
 > can't double-book or make up prices._
@@ -61,6 +62,26 @@ arguments are validated with Zod on the server: `get_services`, `check_availabil
 `escalate_to_human` and `update_state` (intent + name). Every call is stored as an `AgentStep`
 and shown in the dashboard and simulator.
 
+## Voice agent (live calls)
+
+One receptionist brain, two channels. With [Vapi](https://vapi.ai) connected, calls are answered
+live: Vapi does the phone line, speech-to-text and text-to-speech, and calls this API as its
+**custom LLM** (`POST /api/voice/vapi/b/:businessId/chat/completions`, OpenAI-compatible, streamed
+or not). Each caller turn runs the same agent, tools and guardrails as SMS, so a phone booking is
+checked against real availability, confirmed with "…, correct?" first, and can't contain a made-up
+price.
+
+- A call is a conversation with `channel = VOICE`; spoken replies are stored, never texted. Replies
+  are worded for speech (short, no lists or links; numbered options become "Option 1: …").
+- Vapi's end-of-call report (`POST /api/voice/vapi/events`, Bearer or HMAC-signed) stores the end
+  reason, duration, recording link and summary. A booking made on the call is confirmed by SMS; a
+  caller who hangs up before speaking gets the missed-call text.
+- Requests are idempotent per call and per turn, so a Vapi retry gets the reply already given.
+- Free demo: the web app's Phone Simulator has a **Voice call** mode (browser speech recognition
+  and synthesis) that drives the same voice functions.
+
+Setup: [`docs/vapi-setup.md`](docs/vapi-setup.md). Off unless `VAPI_SECRET` is set.
+
 ## Guardrails
 
 | Rule                                     | How it is enforced                                                                                                                                                                                                                                                        | Proof                                                                                                                                                   |
@@ -104,12 +125,13 @@ Every provider is behind an interface with a mock used by default (`src/server/p
 [`.env.example`](.env.example)); the API refuses to start with a provider selected but its keys
 missing.
 
-| Provider    | Variables                                                                                                                                                                           | Notes                                                                                                                    |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| LLM         | `LLM_PROVIDER=openai` + `OPENAI_API_KEY` (`OPENAI_MODEL`, default `gpt-4.1-mini`), or `LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY` (`ANTHROPIC_MODEL`, default `claude-opus-5-5`) | Same tools, same validation, same guardrails as the mock. Claude runs with low effort and server-side refusal fallbacks. |
-| SMS / voice | `TELEPHONY_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `PUBLIC_API_URL`                                                                                            | Steps below. The simulator turns off in Twilio mode (`SIMULATOR_ENABLED` overrides).                                     |
-| Calendar    | `CALENDAR_PROVIDER=google`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                                                                                                              | Steps below.                                                                                                             |
-| Email       | `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM`                                                                                                                             | `EMAIL_FROM` must be on a domain verified in Resend.                                                                     |
+| Provider    | Variables                                                                                                                                                                           | Notes                                                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| LLM         | `LLM_PROVIDER=openai` + `OPENAI_API_KEY` (`OPENAI_MODEL`, default `gpt-4.1-mini`), or `LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY` (`ANTHROPIC_MODEL`, default `claude-opus-5-5`) | Same tools, same validation, same guardrails as the mock. Claude runs with low effort and server-side refusal fallbacks.      |
+| Voice agent | `VAPI_SECRET` (+ optional `VAPI_HMAC_SECRET`, `VOICE_GREETING`), `PUBLIC_API_URL`                                                                                                   | [`docs/vapi-setup.md`](docs/vapi-setup.md). Answers calls live with the same agent; the simulator's Voice call needs no keys. |
+| SMS / voice | `TELEPHONY_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `PUBLIC_API_URL`                                                                                            | Steps below. The simulator turns off in Twilio mode (`SIMULATOR_ENABLED` overrides).                                          |
+| Calendar    | `CALENDAR_PROVIDER=google`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                                                                                                              | Steps below.                                                                                                                  |
+| Email       | `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM`                                                                                                                             | `EMAIL_FROM` must be on a domain verified in Resend.                                                                          |
 
 ### Real Twilio, step by step
 
@@ -169,17 +191,18 @@ automatically.
 Base path `/api`. Owner routes need `Authorization: Bearer <token>` from `POST /api/auth/login`
 (the web app does this through Auth.js).
 
-| Area                                        | Endpoints                                                                                                                            |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Webhooks (Twilio-signed)                    | `POST /webhooks/twilio/voice`, `/voice-status`, `/sms`, `/message-status`                                                            |
-| Simulator (mock mode, public, rate-limited) | `GET /simulator/businesses`, `POST /simulator/call`, `POST /simulator/sms`, `GET /simulator/thread?businessId=&phone=`               |
-| Conversations                               | `GET/POST /conversations`, `GET /conversations/:id`, `POST /conversations/:id/takeover`, `/handback`, `/reply`, `/close`             |
-| Settings                                    | `GET/PATCH /business`, `GET/PUT /hours`, CRUD `/services`, `/staff`, `/faqs`, `POST /onboarding`                                     |
-| Bookings                                    | `GET/POST /bookings`, `PATCH /bookings/:id`, `POST /bookings/:id/cancel`, `/complete`, `GET /availability?serviceId=&from=&to=`      |
-| Insights                                    | `GET /dashboard?range=7                                                                                                              | 30`, `GET /reports/summary?range=`, `GET /reports/daily`, `GET /callbacks`, `PATCH /callbacks/:id`, `GET /notifications` |
-| Integrations                                | `GET /integrations`, `GET /integrations/google/connect`, `GET /integrations/google/callback`, `POST /integrations/google/disconnect` |
-| Dev (mock email)                            | `GET /dev/inbox`, `GET /dev/inbox/:id`, `POST /dev/daily-summary`                                                                    |
-| Auth & health                               | `POST /auth/login`, `POST /auth/register`, `GET /auth/me`, `GET /health`, `GET /ready`                                               |
+| Area                                        | Endpoints                                                                                                                                                                                            |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Webhooks (Twilio-signed)                    | `POST /webhooks/twilio/voice`, `/voice-status`, `/sms`, `/message-status`                                                                                                                            |
+| Simulator (mock mode, public, rate-limited) | `GET /simulator/businesses`, `POST /simulator/call`, `POST /simulator/sms`, `GET /simulator/thread?businessId=&phone=`, `POST /simulator/voice/start`, `/voice/:callId/say`, `/voice/:callId/hangup` |
+| Voice agent (Vapi, when `VAPI_SECRET` set)  | `POST /voice/vapi/b/:businessId/chat/completions` (custom LLM), `POST /voice/vapi/events` (server events), `GET /voice/vapi/assistant` (owner)                                                       |
+| Conversations                               | `GET/POST /conversations`, `GET /conversations/:id`, `POST /conversations/:id/takeover`, `/handback`, `/reply`, `/close`                                                                             |
+| Settings                                    | `GET/PATCH /business`, `GET/PUT /hours`, CRUD `/services`, `/staff`, `/faqs`, `POST /onboarding`                                                                                                     |
+| Bookings                                    | `GET/POST /bookings`, `PATCH /bookings/:id`, `POST /bookings/:id/cancel`, `/complete`, `GET /availability?serviceId=&from=&to=`                                                                      |
+| Insights                                    | `GET /dashboard?range=7                                                                                                                                                                              | 30`, `GET /reports/summary?range=`, `GET /reports/daily`, `GET /callbacks`, `PATCH /callbacks/:id`, `GET /notifications` |
+| Integrations                                | `GET /integrations`, `GET /integrations/google/connect`, `GET /integrations/google/callback`, `POST /integrations/google/disconnect`                                                                 |
+| Dev (mock email)                            | `GET /dev/inbox`, `GET /dev/inbox/:id`, `POST /dev/daily-summary`                                                                                                                                    |
+| Auth & health                               | `POST /auth/login`, `POST /auth/register`, `GET /auth/me`, `GET /health`, `GET /ready`                                                                                                               |
 
 ## Development
 

@@ -5,9 +5,19 @@ import { formatPrice } from './text.js';
 
 const WEEKDAYS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+export type Channel = 'SMS' | 'VOICE';
+
+const STYLE: Record<Channel, string> = {
+  SMS: '- Replies are SMS: plain text, no markdown, under 300 characters, one question at a time.',
+  VOICE: `- You are speaking on a live phone call; your reply is read aloud. Use one or two short, natural sentences, no lists, numbering, links, emoji or symbols, and ask one question at a time.
+- Say times and prices the way people say them ("two thirty tomorrow afternoon", "forty-five dollars"). Offer at most three times at once.
+- If you didn't catch something, ask the caller to repeat it. To end the call, thank the caller and say goodbye.`,
+};
+
 export function systemPrompt(
   ctx: AgentContext,
   hours: { weekday: number; open: string; close: string }[],
+  channel: Channel = 'SMS',
 ): string {
   const now = DateTime.fromJSDate(ctx.now, { zone: ctx.business.timezone });
   const services = ctx.services
@@ -27,11 +37,11 @@ export function systemPrompt(
     ctx.upcomingBookings
       .map((b) => `- ${b.serviceName} with ${b.staffName}, ${b.label} (booking id ${b.id})`)
       .join('\n') || '(none)';
-  return `You are the SMS receptionist for ${ctx.business.name}. Tone: ${ctx.business.tone === 'FRIENDLY' ? 'warm and friendly' : 'polite and professional'}.
+  return `You are the ${channel === 'VOICE' ? 'phone' : 'SMS'} receptionist for ${ctx.business.name}. Tone: ${ctx.business.tone === 'FRIENDLY' ? 'warm and friendly' : 'polite and professional'}.
 Now: ${now.toFormat('cccc d LLLL yyyy, h:mm a')} (${ctx.business.timezone}).
 
 How to work:
-- Replies are SMS: plain text, no markdown, under 300 characters, one question at a time.
+${STYLE[channel]}
 - State prices, durations, policies and facts ONLY from BUSINESS DATA or tool results. If something isn't there, say you don't have that information and offer a call back. Never guess.
 - Never invent availability. Use check_availability and pass the caller's own words for the date in \`when\`; repeat the returned \`interpreted\` date back to the caller. If it returns \`needsConfirmation\`, ask that question first, then call again with dateFrom/dateTo once confirmed.
 - create_booking, reschedule_booking and cancel_booking are two-step: the first call returns NEEDS_CONFIRMATION and a summary; ask "<summary>, correct?" and call again with the same arguments only after the caller agrees.

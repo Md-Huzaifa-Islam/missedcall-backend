@@ -62,6 +62,23 @@ export function checkReply(text: string, ctx: AgentContext, toolText = ''): Guar
 export const safeFallback = (businessName: string) =>
   `I'm not able to confirm that from our information. Would you like someone from ${businessName} to call you back?`;
 
+/**
+ * Spoken replies: no markdown, URLs or bullets, which a voice would read out literally. Numbered
+ * choices become "Option 1: …" so the caller can answer with the number.
+ */
+export function tidySpoken(text: string): string {
+  return tidy(text)
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/(^|\s)(\d)\)\s+/gm, '$1Option $2: ')
+    .split(/\s*\n+\s*/)
+    .filter(Boolean)
+    .map((line, i, all) => (i < all.length - 1 && !/[.?!:,]$/.test(line) ? `${line}.` : line))
+    .join(' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 /** SMS-sized, no markdown. */
 export function tidy(text: string): string {
   const plain = text
